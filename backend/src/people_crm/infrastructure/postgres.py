@@ -1,0 +1,120 @@
+from datetime import UTC, date, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, Text, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class EntityRecord(Base):
+    __tablename__ = "entities"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    entity_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    canonical_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+    assertions_as_subject: Mapped[list["AssertionRecord"]] = relationship(
+        foreign_keys="AssertionRecord.subject_id", back_populates="subject"
+    )
+    assertions_as_object: Mapped[list["AssertionRecord"]] = relationship(
+        foreign_keys="AssertionRecord.object_id", back_populates="object"
+    )
+
+
+class AssertionRecord(Base):
+    __tablename__ = "assertions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    subject_id: Mapped[UUID] = mapped_column(ForeignKey("entities.id", ondelete="RESTRICT"))
+    object_id: Mapped[UUID] = mapped_column(ForeignKey("entities.id", ondelete="RESTRICT"))
+    relation_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    origin: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, default="proposed")
+    valid_from: Mapped[date | None] = mapped_column(Date)
+    valid_to: Mapped[date | None] = mapped_column(Date)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    supersedes_id: Mapped[UUID | None] = mapped_column(ForeignKey("assertions.id"))
+
+    subject: Mapped[EntityRecord] = relationship(foreign_keys=[subject_id], back_populates="assertions_as_subject")
+    object: Mapped[EntityRecord] = relationship(foreign_keys=[object_id], back_populates="assertions_as_object")
+
+
+class AuditEventRecord(Base):
+    __tablename__ = "audit_events"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    resource_id: Mapped[UUID] = mapped_column(nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class OutboxEventRecord(Base):
+    __tablename__ = "outbox_events"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    event_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    aggregate_id: Mapped[UUID] = mapped_column(nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+def make_session_factory(database_url: str):
+    engine = create_engine(database_url, pool_pre_ping=True)
+    return sessionmaker(bind=engine, expire_on_commit=False)
+
+
+class SourceRecord(Base):
+    __tablename__ = "sources"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    original_url: Mapped[str | None] = mapped_column(Text)
+    permission_basis: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class SourceVersionRecord(Base):
+    __tablename__ = "source_versions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    source_id: Mapped[UUID] = mapped_column(ForeignKey("sources.id", ondelete="RESTRICT"))
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
+    object_key: Mapped[str | None] = mapped_column(Text)
+    content: Mapped[str | None] = mapped_column(Text)
+    media_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    byte_size: Mapped[int | None]
+    availability: Mapped[str] = mapped_column(String(40), nullable=False, default="ready")
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class EvidenceRecord(Base):
+    __tablename__ = "evidence"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    source_version_id: Mapped[UUID] = mapped_column(ForeignKey("source_versions.id", ondelete="RESTRICT"))
+    quote: Mapped[str] = mapped_column(Text, nullable=False)
+    locator: Mapped[dict] = mapped_column(JSON, nullable=False)
+    quote_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    verification_status: Mapped[str] = mapped_column(String(40), nullable=False, default="unverified")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+
+
+class IngestionRunRecord(Base):
+    __tablename__ = "ingestion_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    source_version_id: Mapped[UUID] = mapped_column(ForeignKey("source_versions.id", ondelete="RESTRICT"))
+    pipeline_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, default="queued")
+    stage: Mapped[str] = mapped_column(String(80), nullable=False, default="registered")
+    counts: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

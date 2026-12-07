@@ -1,0 +1,32 @@
+import { useState } from "react";
+
+type ExternalResult = { source: string; external_id: string; name: string; description?: unknown; works_count?: number; verification_status: string };
+
+export function ExternalSearch() {
+  const [query, setQuery] = useState("");
+  const [enabled, setEnabled] = useState(false);
+  const [sources, setSources] = useState({ wikidata: true, openalex: true });
+  const [results, setResults] = useState<ExternalResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("La búsqueda externa es opcional y no modifica el grafo.");
+
+  async function search() {
+    if (!enabled || query.trim().length < 2) return;
+    setLoading(true); setMessage("Consultando las fuentes seleccionadas...");
+    try {
+      const response = await fetch(`/api/v1/search/people?q=${encodeURIComponent(query)}&limit=10`);
+      const data = await response.json();
+      setResults((data.results ?? []).filter((item: ExternalResult) => sources[item.source as keyof typeof sources]));
+      setMessage(data.errors?.length ? "Algunas fuentes no respondieron; revisa el detalle." : "Resultados externos listos para revisión.");
+    } catch { setMessage("No se pudo consultar el servicio externo."); }
+    finally { setLoading(false); }
+  }
+
+  return <article className="external-search panel">
+    <h2>04 / BÚSQUEDA EXTERNA <span>OPCIONAL</span></h2>
+    <div className="external-controls"><label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> ACTIVAR CONSULTA EXTERNA</label><div className="source-options"><label><input type="checkbox" checked={sources.wikidata} onChange={(e) => setSources({ ...sources, wikidata: e.target.checked })} disabled={!enabled} /> WIKIDATA</label><label><input type="checkbox" checked={sources.openalex} onChange={(e) => setSources({ ...sources, openalex: e.target.checked })} disabled={!enabled} /> OPENALEX</label></div></div>
+    <div className="external-query"><input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void search()} placeholder="Nombre de persona para consultar externamente" disabled={!enabled} /><button onClick={() => void search()} disabled={!enabled || loading || query.trim().length < 2}>{loading ? "CONSULTANDO..." : "BUSCAR FUERA"}</button></div>
+    <p className="external-message">{message}</p>
+    {results.length > 0 && <div className="external-results">{results.map((result) => <div className="external-result" key={`${result.source}-${result.external_id}`}><div className="result-source">{result.source.toUpperCase()}</div><div className="result-info"><strong>{result.name}</strong><small>{typeof result.description === "string" ? result.description : result.works_count ? `${result.works_count} trabajos registrados` : "Registro externo"}</small></div><button className="review-button">REVISAR</button></div>)}</div>}
+  </article>;
+}
