@@ -1,12 +1,14 @@
 import { useState } from "react";
 
 type ExternalResult = { source: string; external_id: string; name: string; description?: unknown; works_count?: number; verification_status: string };
+type ExternalError = { provider: string; error: string; detail?: string };
 
 export function ExternalSearch() {
   const [query, setQuery] = useState("");
   const [enabled, setEnabled] = useState(false);
   const [sources, setSources] = useState({ wikidata: true, openalex: true });
   const [results, setResults] = useState<ExternalResult[]>([]);
+  const [errors, setErrors] = useState<ExternalError[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("La búsqueda externa es opcional y no modifica el grafo.");
 
@@ -16,9 +18,14 @@ export function ExternalSearch() {
     try {
       const response = await fetch(`/api/v1/search/people?q=${encodeURIComponent(query)}&limit=10`);
       const data = await response.json();
+      if (!response.ok) throw new Error(data.detail ?? `HTTP ${response.status}`);
       setResults((data.results ?? []).filter((item: ExternalResult) => sources[item.source as keyof typeof sources]));
+      setErrors(data.errors ?? []);
       setMessage(data.errors?.length ? "Algunas fuentes no respondieron; revisa el detalle." : "Resultados externos listos para revisión.");
-    } catch { setMessage("No se pudo consultar el servicio externo."); }
+    } catch (error) {
+      setErrors([{ provider: "backend", error: "request_failed", detail: error instanceof Error ? error.message : "Error desconocido" }]);
+      setMessage("No se pudo completar la consulta externa.");
+    }
     finally { setLoading(false); }
   }
 
@@ -28,5 +35,6 @@ export function ExternalSearch() {
     <div className="external-query"><input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void search()} placeholder="Nombre de persona para consultar externamente" disabled={!enabled} /><button onClick={() => void search()} disabled={!enabled || loading || query.trim().length < 2}>{loading ? "CONSULTANDO..." : "BUSCAR FUERA"}</button></div>
     <p className="external-message">{message}</p>
     {results.length > 0 && <div className="external-results">{results.map((result) => <div className="external-result" key={`${result.source}-${result.external_id}`}><div className="result-source">{result.source.toUpperCase()}</div><div className="result-info"><strong>{result.name}</strong><small>{typeof result.description === "string" ? result.description : result.works_count ? `${result.works_count} trabajos registrados` : "Registro externo"}</small></div><button className="review-button">REVISAR</button></div>)}</div>}
+    {errors.length > 0 && <div className="external-errors"><strong>DETALLE DE FUENTES</strong>{errors.map((error, index) => <div key={`${error.provider}-${index}`}><span>{error.provider.toUpperCase()}</span><code>{error.detail ?? error.error}</code></div>)}</div>}
   </article>;
 }

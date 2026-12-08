@@ -36,6 +36,10 @@ async def search_people_external(query: str, limit: int = 5) -> dict[str, Any]:
     for provider, searcher in (("wikidata", search_wikidata), ("openalex", search_openalex)):
         try:
             results.extend(await searcher(query, limit))
-        except (httpx.HTTPError, KeyError, ValueError) as exc:
-            errors.append({"provider": provider, "error": type(exc).__name__})
+        except httpx.HTTPStatusError as exc:
+            errors.append({"provider": provider, "error": "http_error", "detail": f"HTTP {exc.response.status_code}"})
+        except httpx.RequestError:
+            errors.append({"provider": provider, "error": "network_error", "detail": "No se pudo conectar con el proveedor"})
+        except (KeyError, ValueError) as exc:
+            errors.append({"provider": provider, "error": type(exc).__name__, "detail": "Respuesta inválida del proveedor"})
     return {"query": query, "results": results, "errors": errors, "external": True}
