@@ -53,7 +53,7 @@ async def search_openalex(query: str, limit: int = 5) -> list[dict[str, Any]]:
              "works_count": row.get("works_count", 0), "verification_status": "unreviewed"} for row in rows]
 
 
-async def search_people_external(query: str, limit: int = 5) -> dict[str, Any]:
+async def search_people_external(query: str, limit: int = 5, allowed_providers: set[str] | None = None) -> dict[str, Any]:
     searches = [
         ("wikidata", search_wikidata(query, limit)),
         ("openalex", search_openalex(query, limit)),
@@ -81,6 +81,7 @@ async def search_people_external(query: str, limit: int = 5) -> dict[str, Any]:
             ).search(query, limit),
         ),
     ]
+    searches = [(provider, search) for provider, search in searches if allowed_providers is None or provider in allowed_providers]
     responses = await asyncio.gather(*(search for _, search in searches), return_exceptions=True)
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []

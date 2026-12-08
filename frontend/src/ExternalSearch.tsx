@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DEFAULT_SOURCE_POLICY, PROVIDER_CATALOG, SOURCE_POLICY_KEY } from "./providerSettingsModel";
 
 type ExternalResult = { source: string; external_id: string; name: string; description?: unknown; works_count?: number; url?: string; verification_status: string };
 type ExternalError = { provider: string; error: string; detail?: string };
@@ -16,7 +17,9 @@ export function ExternalSearch() {
     if (!enabled || query.trim().length < 2) return;
     setLoading(true); setMessage("Consultando las fuentes seleccionadas...");
     try {
-      const response = await fetch(`/api/v1/search/people?q=${encodeURIComponent(query)}&limit=10`);
+      const policy = (() => { try { return JSON.parse(localStorage.getItem(SOURCE_POLICY_KEY) ?? "null") ?? DEFAULT_SOURCE_POLICY; } catch { return DEFAULT_SOURCE_POLICY; } })();
+      const allowed = PROVIDER_CATALOG.filter((provider) => policy.providers.includes(provider.key) && (provider.data_categories ?? []).some((category) => policy.categories.includes(category))).map((provider) => provider.key);
+      const response = await fetch(`/api/v1/search/people?q=${encodeURIComponent(query)}&limit=10&providers=${encodeURIComponent(allowed.join(","))}`);
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail ?? `HTTP ${response.status}`);
       setResults((data.results ?? []).filter((item: ExternalResult) => sources[item.source as keyof typeof sources]));
