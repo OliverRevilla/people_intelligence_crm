@@ -63,6 +63,25 @@ class EntityProfileRecord(Base):
     entity: Mapped[EntityRecord] = relationship(back_populates="profile")
 
 
+class SavedSearchRecord(Base):
+    __tablename__ = "saved_searches"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    filters: Mapped[dict] = mapped_column(JSON, nullable=False)
+    allowed_sources: Mapped[list] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class SearchCandidateRecord(Base):
+    __tablename__ = "search_candidates"
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    search_id: Mapped[UUID] = mapped_column(ForeignKey("saved_searches.id", ondelete="CASCADE"), nullable=False)
+    entity_id: Mapped[UUID | None] = mapped_column(ForeignKey("entities.id"))
+    snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class EntityCommentRecord(Base):
     __tablename__ = "entity_comments"
     __table_args__ = (UniqueConstraint("comment_id", "version"),)
