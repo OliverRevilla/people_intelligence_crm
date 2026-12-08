@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,8 +12,14 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     api_port: int = 8000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    brave_search_api_key: str | None = None
+    x_api_bearer_token: str | None = None
+    reddit_client_id: str | None = None
+    reddit_client_secret: str | None = None
+    reddit_user_agent: str = "people-intelligence-crm/0.1 by local-user"
+    search_timeout_seconds: float = Field(default=8.0, gt=0, le=30)
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", ".env.local"), extra="ignore")
 
 
 settings = Settings()

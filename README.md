@@ -11,3 +11,15 @@ Plataforma personal de inteligencia relacional basada en un grafo histórico de 
 5. **Web, PWA y análisis** — grafo como pantalla principal, experiencia móvil y análisis estructural bajo demanda.
 
 La especificación arquitectónica está en [`docs/architecture/`](docs/architecture/).
+
+## Fuentes externas
+
+La búsqueda externa combina fuentes abiertas (Wikidata y OpenAlex) con adaptadores opcionales para búsqueda web y menciones públicas:
+
+- Brave Search: resultados web generales.
+- X API: publicaciones recientes disponibles para la cuenta.
+- Reddit API: búsqueda autenticada mediante OAuth de aplicación.
+
+Las credenciales se configuran desde `Configuración` en la UI. En desarrollo se guardan en `backend/.env.local`, que está excluido de Git; la API nunca devuelve los valores. También se pueden declarar manualmente en el archivo a partir de `.env.example`.
+
+Los resultados externos son candidatos de revisión y no se incorporan automáticamente al grafo. Las APIs de LinkedIn y Meta no se activan como buscadores genéricos porque sus condiciones de uso limitan el enriquecimiento de personas y la combinación de datos.

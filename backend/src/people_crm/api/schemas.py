@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 
 class SourceCreate(BaseModel):
@@ -41,6 +41,17 @@ class ReviewCreate(BaseModel):
     action: str = Field(pattern="^(approve|reject)$")
     reason: str = Field(min_length=1, max_length=1000)
     expected_status: str = "proposed"
+
+
+class ProviderCredentialsUpdate(BaseModel):
+    credentials: dict[str, str] = Field(min_length=1)
+
+    @field_validator("credentials")
+    @classmethod
+    def credentials_must_not_be_empty(cls, value: dict[str, str]) -> dict[str, str]:
+        if any(not name.strip() or not secret.strip() for name, secret in value.items()):
+            raise ValueError("Credential names and values cannot be empty")
+        return value
 
 
 class Resource(BaseModel):

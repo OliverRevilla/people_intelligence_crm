@@ -1,6 +1,29 @@
+import asyncio
 from typing import Any
 
 import httpx
+
+from people_crm.config import settings
+from people_crm.search.adapters import (
+    BraveSearchAdapter,
+    ProviderNotConfiguredError,
+    RedditOAuthSearchAdapter,
+    XRecentSearchAdapter,
+)
+
+
+def _provider_error(provider: str, exc: Exception) -> dict[str, str]:
+    if isinstance(exc, ProviderNotConfiguredError):
+        return {"provider": provider, "error": "not_configured", "detail": "Proveedor no configurado"}
+    if isinstance(exc, httpx.TimeoutException):
+        return {"provider": provider, "error": "timeout", "detail": "El proveedor agotó el tiempo de espera"}
+    if isinstance(exc, httpx.HTTPStatusError):
+        return {"provider": provider, "error": "http_error", "detail": f"HTTP {exc.response.status_code}"}
+    if isinstance(exc, httpx.RequestError):
+        return {"provider": provider, "error": "network_error", "detail": "No se pudo conectar con el proveedor"}
+    if isinstance(exc, (KeyError, TypeError, ValueError)):
+        return {"provider": provider, "error": "invalid_response", "detail": "Respuesta inválida del proveedor"}
+    return {"provider": provider, "error": "provider_error", "detail": "Error inesperado del proveedor"}
 
 
 async def search_wikidata(query: str, limit: int = 5) -> list[dict[str, Any]]:
@@ -31,15 +54,41 @@ async def search_openalex(query: str, limit: int = 5) -> list[dict[str, Any]]:
 
 
 async def search_people_external(query: str, limit: int = 5) -> dict[str, Any]:
+    searches = [
+        ("wikidata", search_wikidata(query, limit)),
+        ("openalex", search_openalex(query, limit)),
+        (
+            "brave",
+            BraveSearchAdapter(
+                settings.brave_search_api_key,
+                timeout_seconds=settings.search_timeout_seconds,
+            ).search(query, limit),
+        ),
+        (
+            "x",
+            XRecentSearchAdapter(
+                settings.x_api_bearer_token,
+                timeout_seconds=settings.search_timeout_seconds,
+            ).search(query, limit),
+        ),
+        (
+            "reddit",
+            RedditOAuthSearchAdapter(
+                settings.reddit_client_id,
+                settings.reddit_client_secret,
+                settings.reddit_user_agent,
+                timeout_seconds=settings.search_timeout_seconds,
+            ).search(query, limit),
+        ),
+    ]
+    responses = await asyncio.gather(*(search for _, search in searches), return_exceptions=True)
     results: list[dict[str, Any]] = []
     errors: list[dict[str, str]] = []
-    for provider, searcher in (("wikidata", search_wikidata), ("openalex", search_openalex)):
-        try:
-            results.extend(await searcher(query, limit))
-        except httpx.HTTPStatusError as exc:
-            errors.append({"provider": provider, "error": "http_error", "detail": f"HTTP {exc.response.status_code}"})
-        except httpx.RequestError:
-            errors.append({"provider": provider, "error": "network_error", "detail": "No se pudo conectar con el proveedor"})
-        except (KeyError, ValueError) as exc:
-            errors.append({"provider": provider, "error": type(exc).__name__, "detail": "Respuesta inválida del proveedor"})
+    for (provider, _), response in zip(searches, responses, strict=True):
+        if isinstance(response, BaseException):
+            if not isinstance(response, Exception):
+                raise response
+            errors.append(_provider_error(provider, response))
+        else:
+            results.extend(response)
     return {"query": query, "results": results, "errors": errors, "external": True}

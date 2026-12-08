@@ -1,12 +1,12 @@
 import { useState } from "react";
 
-type ExternalResult = { source: string; external_id: string; name: string; description?: unknown; works_count?: number; verification_status: string };
+type ExternalResult = { source: string; external_id: string; name: string; description?: unknown; works_count?: number; url?: string; verification_status: string };
 type ExternalError = { provider: string; error: string; detail?: string };
 
 export function ExternalSearch() {
   const [query, setQuery] = useState("");
   const [enabled, setEnabled] = useState(false);
-  const [sources, setSources] = useState({ wikidata: true, openalex: true });
+  const [sources, setSources] = useState({ wikidata: true, openalex: true, brave: true, x: true, reddit: true });
   const [results, setResults] = useState<ExternalResult[]>([]);
   const [errors, setErrors] = useState<ExternalError[]>([]);
   const [loading, setLoading] = useState(false);
@@ -31,10 +31,10 @@ export function ExternalSearch() {
 
   return <article className="external-search panel">
     <h2>04 / BÚSQUEDA EXTERNA <span>OPCIONAL</span></h2>
-    <div className="external-controls"><label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> ACTIVAR CONSULTA EXTERNA</label><div className="source-options"><label><input type="checkbox" checked={sources.wikidata} onChange={(e) => setSources({ ...sources, wikidata: e.target.checked })} disabled={!enabled} /> WIKIDATA</label><label><input type="checkbox" checked={sources.openalex} onChange={(e) => setSources({ ...sources, openalex: e.target.checked })} disabled={!enabled} /> OPENALEX</label></div></div>
+    <div className="external-controls"><label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> ACTIVAR CONSULTA EXTERNA</label><div className="source-options">{Object.keys(sources).map((source) => <label key={source}><input type="checkbox" checked={sources[source as keyof typeof sources]} onChange={(e) => setSources({ ...sources, [source]: e.target.checked })} disabled={!enabled} /> {source.toUpperCase()}</label>)}</div></div>
     <div className="external-query"><input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void search()} placeholder="Nombre de persona para consultar externamente" disabled={!enabled} /><button onClick={() => void search()} disabled={!enabled || loading || query.trim().length < 2}>{loading ? "CONSULTANDO..." : "BUSCAR FUERA"}</button></div>
     <p className="external-message">{message}</p>
-    {results.length > 0 && <div className="external-results">{results.map((result) => <div className="external-result" key={`${result.source}-${result.external_id}`}><div className="result-source">{result.source.toUpperCase()}</div><div className="result-info"><strong>{result.name}</strong><small>{typeof result.description === "string" ? result.description : result.works_count ? `${result.works_count} trabajos registrados` : "Registro externo"}</small></div><button className="review-button">REVISAR</button></div>)}</div>}
+    {results.length > 0 && <div className="external-results">{results.map((result) => <div className="external-result" key={`${result.source}-${result.external_id}`}><div className="result-source">{result.source.toUpperCase()}</div><div className="result-info"><strong>{result.name}</strong><small>{typeof result.description === "string" ? result.description : result.works_count ? `${result.works_count} trabajos registrados` : "Registro externo"}</small></div>{result.url ? <a className="review-button" href={result.url} target="_blank" rel="noreferrer">ABRIR</a> : <button className="review-button">REVISAR</button>}</div>)}</div>}
     {errors.length > 0 && <div className="external-errors"><strong>DETALLE DE FUENTES</strong>{errors.map((error, index) => <div key={`${error.provider}-${index}`}><span>{error.provider.toUpperCase()}</span><code>{error.detail ?? error.error}</code></div>)}</div>}
   </article>;
 }
