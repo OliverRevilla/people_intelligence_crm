@@ -5,6 +5,7 @@ import "./workspace-overrides.css";
 import "./graphZoom";
 import "./settings.css";
 import "./external-search.css";
+import "./research-insights.css";
 import "./login.css";
 import { ExternalSearch } from "./ExternalSearch";
 import { ProviderSettings } from "./ProviderSettings";
