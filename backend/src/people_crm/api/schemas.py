@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 from people_crm.domain.research import ResearchJob
 
@@ -28,6 +28,49 @@ class EvidenceCreate(BaseModel):
 class EntityCreate(BaseModel):
     entity_type: str
     canonical_name: str = Field(min_length=1, max_length=500)
+
+
+class EntityProfilePatch(BaseModel):
+    headline: str | None = Field(default=None, max_length=500)
+    bio: str | None = Field(default=None, max_length=20_000)
+    location: str | None = Field(default=None, max_length=300)
+    organization: str | None = Field(default=None, max_length=500)
+    role: str | None = Field(default=None, max_length=300)
+    tags: list[str] | None = Field(default=None, max_length=50)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    status: str | None = Field(default=None, pattern="^(proposed|corroborated|user_confirmed|rejected|archived)$")
+
+    @field_validator("tags")
+    @classmethod
+    def validate_tags(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return value
+        cleaned = [tag.strip() for tag in value]
+        if any(not tag or len(tag) > 100 for tag in cleaned) or len(set(cleaned)) != len(cleaned):
+            raise ValueError("tags must contain unique, non-empty values of at most 100 characters")
+        return cleaned
+
+    @model_validator(mode="after")
+    def require_a_field(self) -> "EntityProfilePatch":
+        if not self.model_fields_set:
+            raise ValueError("at least one profile field is required")
+        return self
+
+
+class EntityCommentCreate(BaseModel):
+    comment_id: UUID | None = None
+    author_type: str = Field(pattern="^(owner|agent)$")
+    author_id: str | None = Field(default=None, max_length=200)
+    body: str = Field(min_length=1, max_length=20_000)
+    visibility: str = Field(default="private", pattern="^(private|team|public)$")
+    status: str = Field(default="active", pattern="^(active|archived)$")
+
+    @field_validator("body")
+    @classmethod
+    def body_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("body must not be blank")
+        return value
 
 
 class AssertionCreate(BaseModel):

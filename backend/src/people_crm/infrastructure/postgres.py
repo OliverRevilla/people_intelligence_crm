@@ -33,6 +33,54 @@ class EntityRecord(Base):
     assertions_as_object: Mapped[list["AssertionRecord"]] = relationship(
         foreign_keys="AssertionRecord.object_id", back_populates="object"
     )
+    profile: Mapped["EntityProfileRecord | None"] = relationship(
+        back_populates="entity", uselist=False, cascade="all, delete-orphan"
+    )
+    comments: Mapped[list["EntityCommentRecord"]] = relationship(
+        back_populates="entity", cascade="all, delete-orphan"
+    )
+
+
+class EntityProfileRecord(Base):
+    __tablename__ = "entity_profiles"
+
+    entity_id: Mapped[UUID] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True)
+    headline: Mapped[str | None] = mapped_column(String(500))
+    bio: Mapped[str | None] = mapped_column(Text)
+    location: Mapped[str | None] = mapped_column(String(300))
+    organization: Mapped[str | None] = mapped_column(String(500))
+    role: Mapped[str | None] = mapped_column(String(300))
+    tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(40), nullable=False, default="proposed")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+    entity: Mapped[EntityRecord] = relationship(back_populates="profile")
+
+
+class EntityCommentRecord(Base):
+    __tablename__ = "entity_comments"
+    __table_args__ = (UniqueConstraint("comment_id", "version"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    comment_id: Mapped[UUID] = mapped_column(nullable=False)
+    entity_id: Mapped[UUID] = mapped_column(ForeignKey("entities.id", ondelete="CASCADE"), nullable=False)
+    version: Mapped[int] = mapped_column(nullable=False, default=1)
+    previous_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("entity_comments.id"))
+    author_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    author_id: Mapped[str | None] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    visibility: Mapped[str] = mapped_column(String(20), nullable=False, default="private")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+    )
+
+    entity: Mapped[EntityRecord] = relationship(back_populates="comments")
 
 
 class AssertionRecord(Base):

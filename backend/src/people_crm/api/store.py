@@ -10,6 +10,8 @@ from people_crm.infrastructure.postgres import (
     AssertionEvidenceRecord,
     AssertionRecord,
     AuditEventRecord,
+    EntityCommentRecord,
+    EntityProfileRecord,
     EntityRecord,
     EvidenceRecord,
     OutboxEventRecord,
@@ -173,6 +175,92 @@ class Store:
     def list_entities(self) -> list[dict]:
         with self.sessions() as session:
             return [_entity_dict(record) for record in session.scalars(select(EntityRecord)).all()]
+
+    def get_entity_profile(self, entity_id: UUID) -> dict:
+        with self.sessions() as session:
+            entity = session.get(EntityRecord, entity_id)
+            if entity is None:
+                raise KeyError("entity not found")
+            profile = session.get(EntityProfileRecord, entity_id)
+            return self._profile_dict(entity, profile)
+
+    def update_entity_profile(self, entity_id: UUID, data: dict) -> dict:
+        with self.sessions.begin() as session:
+            entity = session.get(EntityRecord, entity_id)
+            if entity is None:
+                raise KeyError("entity not found")
+            profile = session.get(EntityProfileRecord, entity_id)
+            if profile is None:
+                profile = EntityProfileRecord(entity_id=entity_id, tags=[])
+                session.add(profile)
+            for field, value in data.items():
+                setattr(profile, field, value)
+            session.flush()
+            session.add(AuditEventRecord(id=uuid4(), action="entity_profile.updated", resource_type="entity",
+                                         resource_id=entity_id, reason="profile edited by authenticated actor"))
+            return self._profile_dict(entity, profile)
+
+    @staticmethod
+    def _profile_dict(entity: EntityRecord, profile: EntityProfileRecord | None) -> dict:
+        return {
+            "entity_id": entity.id,
+            "entity_type": entity.entity_type,
+            "canonical_name": entity.canonical_name,
+            "headline": profile.headline if profile else None,
+            "bio": profile.bio if profile else None,
+            "location": profile.location if profile else None,
+            "organization": profile.organization if profile else None,
+            "role": profile.role if profile else None,
+            "tags": profile.tags if profile else [],
+            "confidence": profile.confidence if profile else None,
+            "status": profile.status if profile else "proposed",
+            "created_at": profile.created_at if profile else None,
+            "updated_at": profile.updated_at if profile else None,
+        }
+
+    def list_entity_comments(self, entity_id: UUID) -> list[dict]:
+        with self.sessions() as session:
+            if session.get(EntityRecord, entity_id) is None:
+                raise KeyError("entity not found")
+            records = session.scalars(
+                select(EntityCommentRecord).where(EntityCommentRecord.entity_id == entity_id)
+                .order_by(EntityCommentRecord.comment_id, EntityCommentRecord.version)
+            ).all()
+            return [self._comment_dict(record) for record in records]
+
+    def add_entity_comment(self, entity_id: UUID, data: dict) -> dict:
+        with self.sessions.begin() as session:
+            if session.get(EntityRecord, entity_id) is None:
+                raise KeyError("entity not found")
+            comment_id = data.get("comment_id") or uuid4()
+            latest = session.scalar(
+                select(EntityCommentRecord).where(
+                    EntityCommentRecord.entity_id == entity_id,
+                    EntityCommentRecord.comment_id == comment_id,
+                ).order_by(EntityCommentRecord.version.desc())
+            )
+            version = latest.version + 1 if latest else 1
+            if latest:
+                latest.status = "archived"
+            record = EntityCommentRecord(
+                id=uuid4(), comment_id=comment_id, entity_id=entity_id, version=version,
+                previous_version_id=latest.id if latest else None, author_type=data["author_type"],
+                author_id=data.get("author_id"), body=data["body"], visibility=data["visibility"],
+                status=data["status"],
+            )
+            session.add(record)
+            session.add(AuditEventRecord(id=uuid4(), action="entity_comment.created", resource_type="entity",
+                                         resource_id=entity_id, reason=f"comment version {version} created"))
+            session.flush()
+            return self._comment_dict(record)
+
+    @staticmethod
+    def _comment_dict(record: EntityCommentRecord) -> dict:
+        return {"id": record.id, "comment_id": record.comment_id, "entity_id": record.entity_id,
+                "version": record.version, "previous_version_id": record.previous_version_id,
+                "author_type": record.author_type, "author_id": record.author_id, "body": record.body,
+                "visibility": record.visibility, "status": record.status,
+                "created_at": record.created_at, "updated_at": record.updated_at}
 
     def add_assertion(self, data: dict) -> dict:
         with self.sessions.begin() as session:
