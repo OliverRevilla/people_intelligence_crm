@@ -6,11 +6,15 @@ CREATE TABLE IF NOT EXISTS entity_profiles (
     organization VARCHAR(500),
     role VARCHAR(300),
     tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    extended_data JSONB NOT NULL DEFAULT '{}'::jsonb,
     confidence DOUBLE PRECISION CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1),
     status VARCHAR(40) NOT NULL DEFAULT 'proposed',
+    structured_data JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE entity_profiles ADD COLUMN IF NOT EXISTS extended_data JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS entity_comments (
     id UUID PRIMARY KEY,
@@ -30,3 +34,5 @@ CREATE TABLE IF NOT EXISTS entity_comments (
 
 CREATE INDEX IF NOT EXISTS ix_entity_comments_entity ON entity_comments (entity_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_entity_comments_logical ON entity_comments (comment_id, version DESC);
+
+ALTER TABLE audit_events ADD COLUMN IF NOT EXISTS metadata JSONB NOT NULL DEFAULT '{}'::jsonb;

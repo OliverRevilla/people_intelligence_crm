@@ -51,8 +51,10 @@ class EntityProfileRecord(Base):
     organization: Mapped[str | None] = mapped_column(String(500))
     role: Mapped[str | None] = mapped_column(String(300))
     tags: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    extended_data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     confidence: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(40), nullable=False, default="proposed")
+    structured_data: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
@@ -110,6 +112,7 @@ class AuditEventRecord(Base):
     resource_type: Mapped[str] = mapped_column(String(80), nullable=False)
     resource_id: Mapped[UUID] = mapped_column(nullable=False)
     reason: Mapped[str | None] = mapped_column(Text)
+    audit_metadata: Mapped[dict] = mapped_column("metadata", JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 
 

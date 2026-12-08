@@ -3,6 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
+from people_crm.domain.profile_fields import PROFILE_FIELDS
 from people_crm.domain.research import ResearchJob
 
 
@@ -37,8 +38,10 @@ class EntityProfilePatch(BaseModel):
     organization: str | None = Field(default=None, max_length=500)
     role: str | None = Field(default=None, max_length=300)
     tags: list[str] | None = Field(default=None, max_length=50)
+    extended_data: dict | None = Field(default=None)
     confidence: float | None = Field(default=None, ge=0, le=1)
     status: str | None = Field(default=None, pattern="^(proposed|corroborated|user_confirmed|rejected|archived)$")
+    structured_data: dict[str, "ProfileFieldInput"] | None = None
 
     @field_validator("tags")
     @classmethod
@@ -54,7 +57,25 @@ class EntityProfilePatch(BaseModel):
     def require_a_field(self) -> "EntityProfilePatch":
         if not self.model_fields_set:
             raise ValueError("at least one profile field is required")
+        if self.structured_data is not None:
+            unknown = set(self.structured_data) - PROFILE_FIELDS
+            if unknown:
+                raise ValueError(f"unsupported structured profile fields: {sorted(unknown)}")
         return self
+
+
+class ProfileFieldInput(BaseModel):
+    value: object
+    sensitivity: str | None = Field(default=None, pattern="^(public|internal|restricted)$")
+    source: str | None = Field(default=None, max_length=500)
+    evidence_ids: list[UUID] = Field(default_factory=list, max_length=50)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    observed_at: datetime | None = None
+
+    @field_validator("source")
+    @classmethod
+    def clean_source(cls, value: str | None) -> str | None:
+        return value.strip() if value else value
 
 
 class EntityCommentCreate(BaseModel):

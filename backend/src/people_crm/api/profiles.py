@@ -20,7 +20,7 @@ def _entity_id(raw: str) -> UUID:
 def get_profile(entity_id: str):
     try:
         return store.get_entity_profile(_entity_id(entity_id))
-    except KeyError as exc:
+    except (KeyError, ValueError) as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
 
 
@@ -30,6 +30,8 @@ def patch_profile(entity_id: str, payload: EntityProfilePatch):
         return store.update_entity_profile(_entity_id(entity_id), payload.model_dump(exclude_unset=True))
     except KeyError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
 
 
 @router.get("/{entity_id}/comments", dependencies=[Depends(get_current_actor)])

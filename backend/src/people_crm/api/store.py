@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from people_crm.config import settings
 from people_crm.domain.ingestion import EvidenceCandidate, content_sha256, validate_evidence
 from people_crm.domain.models import AssertionOrigin, Entity, EntityType, RelationshipAssertion
+from people_crm.domain.profile_fields import PROFILE_FIELDS, default_sensitivity
 from people_crm.infrastructure.postgres import (
     AssertionEvidenceRecord,
     AssertionRecord,
@@ -193,11 +194,26 @@ class Store:
             if profile is None:
                 profile = EntityProfileRecord(entity_id=entity_id, tags=[])
                 session.add(profile)
+            structured = data.pop("structured_data", None)
+            if structured is not None:
+                cleaned = {}
+                for field, item in structured.items():
+                    if field not in PROFILE_FIELDS:
+                        raise ValueError(f"unsupported structured profile field: {field}")
+                    entry = dict(item)
+                    sensitivity = entry.get("sensitivity") or default_sensitivity(field)
+                    if default_sensitivity(field) == "restricted" and sensitivity != "restricted":
+                        raise ValueError(f"field {field} must remain restricted")
+                    entry["sensitivity"] = sensitivity
+                    cleaned[field] = entry
+                profile.structured_data = {**(profile.structured_data or {}), **cleaned}
             for field, value in data.items():
                 setattr(profile, field, value)
             session.flush()
             session.add(AuditEventRecord(id=uuid4(), action="entity_profile.updated", resource_type="entity",
-                                         resource_id=entity_id, reason="profile edited by authenticated actor"))
+                                         resource_id=entity_id, reason="profile edited by authenticated actor",
+                                         audit_metadata={"changed_fields": list(data) + list(structured or {}),
+                                                         "contains_restricted": any(default_sensitivity(field) == "restricted" for field in (structured or {}))}))
             return self._profile_dict(entity, profile)
 
     @staticmethod
@@ -212,8 +228,10 @@ class Store:
             "organization": profile.organization if profile else None,
             "role": profile.role if profile else None,
             "tags": profile.tags if profile else [],
+            "extended_data": profile.extended_data if profile else {},
             "confidence": profile.confidence if profile else None,
             "status": profile.status if profile else "proposed",
+            "structured_data": profile.structured_data if profile else {},
             "created_at": profile.created_at if profile else None,
             "updated_at": profile.updated_at if profile else None,
         }
