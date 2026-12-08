@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import "./workspace-overrides.css";
 import "./layout-fix.css";
+import "./layout-final.css";
 import "./graphZoom";
 import "./settings.css";
 import "./external-search.css";
