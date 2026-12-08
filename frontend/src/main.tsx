@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useMemo, useState, type FormEvent } from "react"
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import "./workspace-overrides.css";
+import "./layout-fix.css";
 import "./graphZoom";
 import "./settings.css";
 import "./external-search.css";
