@@ -74,6 +74,34 @@ def synthetic_profile(name: str, index: int) -> dict:
     }
 
 
+def structured_profile(profile: dict) -> dict:
+    """Flatten the complete demo profile into the API's 30-field contract."""
+    identity = profile["basic_identity"]
+    contact = profile["location_contact"]
+    family = profile["family_relations"]
+    work = profile["education_work"]
+    assets = profile["financial_assets"]
+    legal = profile["legal_digital_footprint"]
+    values = {
+        "full_name": identity["full_name"], "identity_document": identity["document"],
+        "birth_date": identity["birth_date"], "birth_place": identity["birth_place"],
+        "nationality": identity["nationality"], "marital_status": identity["marital_status"],
+        "gender": identity["gender"], "photo_url": identity["photo"]["url"],
+        "current_address": contact["current_address"], "address_history": contact["address_history"],
+        "phones": contact["phones"], "emails": contact["emails"], "parents": family["parents"],
+        "partner": family["partner"], "children": family["children"], "close_circle": family["close_circle"],
+        "education": work["education"], "current_occupation": work["profession"],
+        "current_employer": work["current_employer"], "employment_history": work["previous_jobs"],
+        "company_interests": work["ownership"], "tax_id": assets["tax_id"],
+        "registered_real_estate": assets["real_estate"], "vehicles": assets["vehicles"],
+        "credit_history": assets["credit_history"], "criminal_records": legal["criminal_records"],
+        "civil_commercial_cases": legal["lawsuits"], "administrative_sanctions": legal["sanctions"],
+        "social_profiles": legal["social_profiles"], "open_source_mentions": legal["open_source_mentions"],
+    }
+    return {key: {"value": value, "sensitivity": "restricted", "source": SYNTHETIC_SOURCE,
+                  "confidence": 1.0, "observed_at": "2026-01-15"} for key, value in values.items()}
+
+
 RELATIONS = (
     ("bot-alma", "bot-org-nova", "WORKS_FOR"),
     ("bot-bruno", "bot-org-nova", "WORKS_FOR"),
@@ -129,6 +157,7 @@ def seed_demo(store: Store) -> dict[str, int]:
     # without creating duplicate profiles or overwriting user-authored fields.
     profiles_seeded = 0
     for index, name in enumerate(PEOPLE, start=1):
+        profile = synthetic_profile(name, index)
         store.update_entity_profile(entities[name].id, {
             "headline": "Perfil sintético de demostración",
             "bio": "DATOS FICTICIOS - NO CORRESPONDEN A UNA PERSONA REAL",
@@ -138,7 +167,8 @@ def seed_demo(store: Store) -> dict[str, int]:
             "tags": ["synthetic", "demo", "bot-person"],
             "confidence": 0.0,
             "status": "proposed",
-            "extended_data": synthetic_profile(name, index),
+            "extended_data": profile,
+            "structured_data": structured_profile(profile),
         })
         profiles_seeded += 1
 
