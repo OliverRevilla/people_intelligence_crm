@@ -1,5 +1,10 @@
+from pathlib import Path
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -27,7 +32,15 @@ class Settings(BaseSettings):
     research_simulated_steps: int = Field(default=3, ge=1, le=100)
     research_simulated_delay_seconds: float = Field(default=0.01, ge=0, le=10)
 
-    model_config = SettingsConfigDict(env_file=(".env", ".env.local"), extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(
+            REPOSITORY_ROOT / ".env",
+            BACKEND_ROOT / ".env",
+            REPOSITORY_ROOT / ".env.local",
+            BACKEND_ROOT / ".env.local",
+        ),
+        extra="ignore",
+    )
 
 
 settings = Settings()
