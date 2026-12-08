@@ -20,7 +20,7 @@ def create_source(payload: SourceCreate):
 
 @router.get("/sources")
 def list_sources():
-    return list(store.sources.values())
+    return store.list_sources()
 
 
 @router.post("/sources/{source_id}/versions", status_code=status.HTTP_201_CREATED)
@@ -53,7 +53,7 @@ def create_entity(payload: EntityCreate):
 
 @router.get("/entities")
 def list_entities():
-    return [{"id": e.id, "entity_type": e.entity_type, "canonical_name": e.canonical_name} for e in store.entities.values()]
+    return store.list_entities()
 
 
 @router.post("/assertions", status_code=status.HTTP_201_CREATED)
@@ -66,16 +66,15 @@ def create_assertion(payload: AssertionCreate):
 
 @router.get("/assertions")
 def list_assertions():
-    return list(store.assertions.values())
+    return store.list_assertions()
 
 
 @router.post("/assertions/{assertion_id}/review")
 def review_assertion(assertion_id: str, payload: ReviewCreate):
     from uuid import UUID
-    item = store.assertions.get(UUID(assertion_id))
-    if item is None:
-        raise HTTPException(404, "assertion not found")
-    item["status"] = "user_confirmed" if payload.action == "approve" else "rejected"
-    item["publication_status"] = "published" if payload.action == "approve" else "withdrawn"
-    item["review_reason"] = payload.reason
-    return item
+    try:
+        return store.review_assertion(UUID(assertion_id), payload.action, payload.reason, payload.expected_status)
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc

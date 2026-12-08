@@ -71,6 +71,12 @@ CREATE TABLE IF NOT EXISTS evidence (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS assertion_evidence (
+    assertion_id UUID NOT NULL REFERENCES assertions(id) ON DELETE CASCADE,
+    evidence_id UUID NOT NULL REFERENCES evidence(id) ON DELETE RESTRICT,
+    PRIMARY KEY (assertion_id, evidence_id)
+);
+
 CREATE TABLE IF NOT EXISTS ingestion_runs (
     id UUID PRIMARY KEY,
     source_version_id UUID NOT NULL REFERENCES source_versions(id) ON DELETE RESTRICT,
@@ -88,4 +94,5 @@ CREATE INDEX IF NOT EXISTS ix_assertions_object ON assertions (object_id, relati
 CREATE INDEX IF NOT EXISTS ix_outbox_pending ON outbox_events (processed_at) WHERE processed_at IS NULL;
 CREATE INDEX IF NOT EXISTS ix_source_versions_hash ON source_versions (content_sha256);
 CREATE INDEX IF NOT EXISTS ix_evidence_source ON evidence (source_version_id);
+CREATE INDEX IF NOT EXISTS ix_assertion_evidence_evidence ON assertion_evidence (evidence_id);
 CREATE INDEX IF NOT EXISTS ix_ingestion_status ON ingestion_runs (status);

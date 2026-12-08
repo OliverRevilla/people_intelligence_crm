@@ -12,7 +12,7 @@ class SourceCreate(BaseModel):
 
 
 class SourceVersionCreate(BaseModel):
-    media_type: str
+    media_type: str = Field(pattern="^(text/plain|application/pdf)$")
     content: str = Field(min_length=1)
 
 
@@ -32,7 +32,7 @@ class AssertionCreate(BaseModel):
     subject_id: UUID
     object_id: UUID
     relation_type: str = Field(min_length=1, max_length=80)
-    evidence_ids: list[UUID] = []
+    evidence_ids: list[UUID] = Field(default_factory=list)
     valid_from: date | None = None
     valid_to: date | None = None
 
@@ -40,6 +40,7 @@ class AssertionCreate(BaseModel):
 class ReviewCreate(BaseModel):
     action: str = Field(pattern="^(approve|reject)$")
     reason: str = Field(min_length=1, max_length=1000)
+    expected_status: str = "proposed"
 
 
 class Resource(BaseModel):

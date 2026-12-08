@@ -25,6 +25,8 @@ class EvidenceCandidate:
 
 
 def validate_evidence(text: str, candidate: EvidenceCandidate) -> None:
+    if candidate.end_offset > len(text):
+        raise ValueError("evidence offsets exceed source text")
     if text[candidate.start_offset:candidate.end_offset] != candidate.quote:
         raise ValueError("evidence quote does not match its source text")
 
@@ -37,3 +39,7 @@ def identity_match_kind(candidate_name: str, known_names: list[str]) -> str:
     normalized = normalize_name(candidate_name)
     matches = [name for name in known_names if normalize_name(name) == normalized]
     return "possible_match" if matches else "no_match"
+
+
+def content_sha256(content: str) -> str:
+    return sha256(content.encode("utf-8")).hexdigest()

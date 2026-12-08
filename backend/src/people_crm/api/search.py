@@ -8,9 +8,9 @@ router = APIRouter(prefix="/api/v1/search", tags=["search"])
 
 @router.get("/people")
 async def search_people(q: str = Query(min_length=2, max_length=120), limit: int = Query(default=5, ge=1, le=20)) -> dict:
-    local = [{"source": "local", "external_id": str(entity.id), "name": entity.canonical_name,
-              "entity_type": entity.entity_type.value, "verification_status": "local"}
-             for entity in store.entities.values() if q.casefold() in entity.canonical_name.casefold()]
+    local = [{"source": "local", "external_id": str(entity["id"]), "name": entity["canonical_name"],
+              "entity_type": entity["entity_type"], "verification_status": "local"}
+             for entity in store.list_entities() if q.casefold() in entity["canonical_name"].casefold()]
     if local:
         return {"query": q, "results": local, "external": False, "fallback_used": False, "errors": []}
     external = await search_people_external(q, limit)

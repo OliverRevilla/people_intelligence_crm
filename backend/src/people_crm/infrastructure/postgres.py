@@ -1,7 +1,17 @@
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, String, Text, create_engine
+from sqlalchemy import (
+    JSON,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 
@@ -63,6 +73,14 @@ class OutboxEventRecord(Base):
     aggregate_id: Mapped[UUID] = mapped_column(nullable=False)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AssertionEvidenceRecord(Base):
+    __tablename__ = "assertion_evidence"
+    __table_args__ = (UniqueConstraint("assertion_id", "evidence_id"),)
+
+    assertion_id: Mapped[UUID] = mapped_column(ForeignKey("assertions.id", ondelete="CASCADE"), primary_key=True)
+    evidence_id: Mapped[UUID] = mapped_column(ForeignKey("evidence.id", ondelete="RESTRICT"), primary_key=True)
 
 
 def make_session_factory(database_url: str):

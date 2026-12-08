@@ -1,17 +1,15 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
+
 from people_crm.config import settings
-from people_crm.domain.ingestion import EvidenceCandidate, validate_evidence
-from people_crm.domain.models import (
-    AssertionOrigin,
-    Entity,
-    EntityType,
-    RelationshipAssertion,
-    VerificationStatus,
-)
+from people_crm.domain.ingestion import EvidenceCandidate, content_sha256, validate_evidence
+from people_crm.domain.models import AssertionOrigin, Entity, EntityType, RelationshipAssertion
 from people_crm.infrastructure.postgres import (
+    AssertionEvidenceRecord,
     AssertionRecord,
+    AuditEventRecord,
     EntityRecord,
     EvidenceRecord,
     OutboxEventRecord,
@@ -21,16 +19,23 @@ from people_crm.infrastructure.postgres import (
 )
 
 
-class DevStore:
-    """Temporary vertical-slice store for the local test console."""
+def _entity_dict(record: EntityRecord) -> dict:
+    return {"id": record.id, "entity_type": record.entity_type, "canonical_name": record.canonical_name,
+            "created_at": record.created_at}
 
-    def __init__(self) -> None:
-        self.sessions = make_session_factory(settings.postgres_dsn)
-        self.sources: dict[UUID, dict] = {}
-        self.versions: dict[UUID, dict] = {}
-        self.evidence: dict[UUID, dict] = {}
-        self.entities: dict[UUID, Entity] = {}
-        self.assertions: dict[UUID, dict] = {}
+
+class Store:
+    """Application repository facade. PostgreSQL is the source of truth; no business state is cached."""
+
+    def __init__(self, database_url: str | None = None) -> None:
+        self._database_url = database_url or settings.postgres_dsn
+        self._sessions = None
+
+    @property
+    def sessions(self):
+        if self._sessions is None:
+            self._sessions = make_session_factory(self._database_url)
+        return self._sessions
 
     def now(self) -> datetime:
         return datetime.now(UTC)
@@ -39,35 +44,46 @@ class DevStore:
         item = {"id": uuid4(), "created_at": self.now(), **data}
         with self.sessions.begin() as session:
             session.add(SourceRecord(id=item["id"], kind=item["kind"], title=item["title"],
-                                     original_url=item.get("original_url"), permission_basis=item["permission_basis"]))
-        self.sources[item["id"]] = item
+                                     original_url=str(item["original_url"]) if item.get("original_url") else None,
+                                     permission_basis=item["permission_basis"]))
+            session.add(AuditEventRecord(id=uuid4(), action="source.created", resource_type="source",
+                                         resource_id=item["id"], reason=item["permission_basis"]))
         return item
 
+    def list_sources(self) -> list[dict]:
+        with self.sessions() as session:
+            return [{"id": r.id, "kind": r.kind, "title": r.title, "original_url": r.original_url,
+                     "permission_basis": r.permission_basis, "created_at": r.created_at}
+                    for r in session.scalars(select(SourceRecord)).all()]
+
     def add_version(self, source_id: UUID, media_type: str, content: str) -> dict:
-        if source_id not in self.sources:
-            raise KeyError("source not found")
-        item = {"id": uuid4(), "source_id": source_id, "media_type": media_type,
-                "content": content, "created_at": self.now(), "availability": "ready"}
         with self.sessions.begin() as session:
+            if session.get(SourceRecord, source_id) is None:
+                raise KeyError("source not found")
+            item = {"id": uuid4(), "source_id": source_id, "media_type": media_type, "content": content,
+                    "content_sha256": content_sha256(content), "created_at": self.now(), "availability": "ready"}
             session.add(SourceVersionRecord(id=item["id"], source_id=source_id, media_type=media_type,
-                                            content=content, byte_size=len(content.encode("utf-8"))))
-        self.versions[item["id"]] = item
+                                            content=content, content_sha256=item["content_sha256"],
+                                            byte_size=len(content.encode("utf-8"))))
+            session.add(AuditEventRecord(id=uuid4(), action="source_version.created", resource_type="source_version",
+                                         resource_id=item["id"], reason="captured authorized source version"))
         return item
 
     def add_evidence(self, source_version_id: UUID, quote: str, start: int, end: int) -> dict:
-        version = self.versions.get(source_version_id)
-        if version is None:
-            raise KeyError("source version not found")
-        candidate = EvidenceCandidate(source_version_id, quote, start, end)
-        validate_evidence(version["content"], candidate)
-        item = {"id": candidate.id, "source_version_id": source_version_id, "quote": quote,
-                "start_offset": start, "end_offset": end, "quote_sha256": candidate.quote_sha256,
-                "verification_status": "verified", "created_at": self.now()}
         with self.sessions.begin() as session:
-            session.add(EvidenceRecord(id=item["id"], source_version_id=source_version_id, quote=quote,
-                                       locator={"start": start, "end": end}, quote_sha256=item["quote_sha256"],
+            version = session.get(SourceVersionRecord, source_version_id)
+            if version is None or version.content is None:
+                raise KeyError("source version not found")
+            candidate = EvidenceCandidate(source_version_id, quote, start, end)
+            validate_evidence(version.content, candidate)
+            item = {"id": candidate.id, "source_version_id": source_version_id, "quote": quote,
+                    "start_offset": start, "end_offset": end, "quote_sha256": candidate.quote_sha256,
+                    "verification_status": "verified", "created_at": self.now()}
+            session.add(EvidenceRecord(id=candidate.id, source_version_id=source_version_id, quote=quote,
+                                       locator={"start": start, "end": end}, quote_sha256=candidate.quote_sha256,
                                        verification_status="verified"))
-        self.evidence[item["id"]] = item
+            session.add(AuditEventRecord(id=uuid4(), action="evidence.created", resource_type="evidence",
+                                         resource_id=candidate.id, reason="quote validated against source"))
         return item
 
     def add_entity(self, entity_type: str, name: str) -> Entity:
@@ -75,26 +91,58 @@ class DevStore:
         with self.sessions.begin() as session:
             session.add(EntityRecord(id=entity.id, entity_type=entity.entity_type.value,
                                      canonical_name=entity.canonical_name))
-        self.entities[entity.id] = entity
+            session.add(AuditEventRecord(id=uuid4(), action="entity.created", resource_type="entity",
+                                         resource_id=entity.id, reason="manual entity creation"))
         return entity
 
+    def list_entities(self) -> list[dict]:
+        with self.sessions() as session:
+            return [_entity_dict(record) for record in session.scalars(select(EntityRecord)).all()]
+
     def add_assertion(self, data: dict) -> dict:
-        if data["subject_id"] not in self.entities or data["object_id"] not in self.entities:
-            raise KeyError("entity not found")
-        for evidence_id in data["evidence_ids"]:
-            if evidence_id not in self.evidence:
-                raise KeyError("evidence not found")
-        assertion = RelationshipAssertion(data["subject_id"], data["object_id"], data["relation_type"], AssertionOrigin.USER_CONFIRMED,
-                                          valid_from=data.get("valid_from"), valid_to=data.get("valid_to"))
-        item = {"id": assertion.id, **data, "status": VerificationStatus.PROPOSED, "publication_status": "pending_review", "created_at": self.now()}
         with self.sessions.begin() as session:
+            if session.get(EntityRecord, data["subject_id"]) is None or session.get(EntityRecord, data["object_id"]) is None:
+                raise KeyError("entity not found")
+            evidence_ids = data.get("evidence_ids", [])
+            if any(session.get(EvidenceRecord, evidence_id) is None for evidence_id in evidence_ids):
+                raise KeyError("evidence not found")
+            assertion = RelationshipAssertion(data["subject_id"], data["object_id"], data["relation_type"],
+                                              AssertionOrigin.DOCUMENTARY, valid_from=data.get("valid_from"),
+                                              valid_to=data.get("valid_to"))
             session.add(AssertionRecord(id=assertion.id, subject_id=assertion.subject_id, object_id=assertion.object_id,
                                         relation_type=assertion.relation_type, origin=assertion.origin.value,
-                                        status=assertion.status.value, valid_from=assertion.valid_from,
-                                        valid_to=assertion.valid_to))
-            session.add(OutboxEventRecord(id=uuid4(), event_type="assertion.proposed.v1",
-                                          aggregate_id=assertion.id, payload={"assertion_id": str(assertion.id)}))
-        return item
+                                        status="proposed", valid_from=assertion.valid_from, valid_to=assertion.valid_to))
+            session.add(AuditEventRecord(id=uuid4(), action="assertion.proposed", resource_type="assertion",
+                                         resource_id=assertion.id, reason="proposal created with linked evidence"))
+            for evidence_id in evidence_ids:
+                session.add(AssertionEvidenceRecord(assertion_id=assertion.id, evidence_id=evidence_id))
+            session.add(OutboxEventRecord(id=uuid4(), event_type="assertion.proposed.v1", aggregate_id=assertion.id,
+                                          payload={"assertion_id": str(assertion.id), "status": "proposed"}))
+            return {"id": assertion.id, **data, "status": "proposed", "publication_status": "pending_review",
+                    "created_at": self.now()}
+
+    def list_assertions(self) -> list[dict]:
+        with self.sessions() as session:
+            return [{"id": r.id, "subject_id": r.subject_id, "object_id": r.object_id,
+                     "relation_type": r.relation_type, "origin": r.origin, "status": r.status,
+                     "valid_from": r.valid_from, "valid_to": r.valid_to, "recorded_at": r.recorded_at}
+                    for r in session.scalars(select(AssertionRecord)).all()]
+
+    def review_assertion(self, assertion_id: UUID, action: str, reason: str, expected_status: str) -> dict:
+        with self.sessions.begin() as session:
+            record = session.get(AssertionRecord, assertion_id)
+            if record is None:
+                raise KeyError("assertion not found")
+            if record.status != expected_status:
+                raise ValueError("assertion status changed; reload before reviewing")
+            record.status = "user_confirmed" if action == "approve" else "rejected"
+            session.add(AuditEventRecord(id=uuid4(), action=f"assertion.{action}", resource_type="assertion",
+                                         resource_id=assertion_id, reason=reason))
+            session.add(OutboxEventRecord(id=uuid4(), event_type="assertion.reviewed.v1", aggregate_id=assertion_id,
+                                          payload={"assertion_id": str(assertion_id), "status": record.status}))
+            return {"id": record.id, "status": record.status,
+                    "publication_status": "published" if action == "approve" else "withdrawn",
+                    "review_reason": reason}
 
 
-store = DevStore()
+store = Store()
