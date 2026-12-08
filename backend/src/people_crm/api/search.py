@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from people_crm.api.store import store
+from people_crm.identity_access.auth import get_current_actor
 from people_crm.search.people import search_people_external
 
 router = APIRouter(prefix="/api/v1/search", tags=["search"])
 
 
-@router.get("/people")
+@router.get("/people", dependencies=[Depends(get_current_actor)])
 async def search_people(q: str = Query(min_length=2, max_length=120), limit: int = Query(default=5, ge=1, le=20)) -> dict:
     local = [{"source": "local", "external_id": str(entity["id"]), "name": entity["canonical_name"],
               "entity_type": entity["entity_type"], "verification_status": "local"}

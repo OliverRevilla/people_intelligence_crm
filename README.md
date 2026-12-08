@@ -23,3 +23,15 @@ La búsqueda externa combina fuentes abiertas (Wikidata y OpenAlex) con adaptado
 Las credenciales se configuran desde `Configuración` en la UI. En desarrollo se guardan en `backend/.env.local`, que está excluido de Git; la API nunca devuelve los valores. También se pueden declarar manualmente en el archivo a partir de `.env.example`.
 
 Los resultados externos son candidatos de revisión y no se incorporan automáticamente al grafo. Las APIs de LinkedIn y Meta no se activan como buscadores genéricos porque sus condiciones de uso limitan el enriquecimiento de personas y la combinación de datos.
+
+## Grafo sintético para revisar la UI
+
+El seed local crea 12 personas, organizaciones, proyectos y temas ficticios con nombres `bot-*`, además de 30 relaciones idempotentes:
+
+```powershell
+cd C:\Users\oliverrevilla\Desktop\Oliver\AIEngineering\people_intelligence_crm\backend
+$env:PYTHONPATH="src"
+uv run python -m people_crm.seed_demo
+```
+
+Después de iniciar sesión en la UI, la pantalla `INVESTIGAR` mostrará el grafo, la composición por tipo, las personas relacionadas y la ficha del nodo seleccionado.

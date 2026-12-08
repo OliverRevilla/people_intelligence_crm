@@ -7,6 +7,14 @@ from people_crm.infrastructure.provider_secrets import LocalEnvSecretStore
 from people_crm.main import app
 
 
+def authenticated_client() -> TestClient:
+    client = TestClient(app)
+    response = client.post("/api/v1/auth/login", json={"username": "owner", "password": "correct horse"})
+    assert response.status_code == 200
+    client.headers.update({"X-CSRF-Token": response.json()["csrf_token"]})
+    return client
+
+
 def test_local_secret_store_round_trips_without_plaintext_response(tmp_path: Path) -> None:
     store = LocalEnvSecretStore(tmp_path / ".env.local")
     store.set_many({"BRAVE_SEARCH_API_KEY": "top-secret"})
@@ -17,7 +25,7 @@ def test_local_secret_store_round_trips_without_plaintext_response(tmp_path: Pat
 
 def test_provider_credentials_are_allowlisted_and_not_returned(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(providers, "secret_store", LocalEnvSecretStore(tmp_path / ".env.local"))
-    response = TestClient(app).post(
+    response = authenticated_client().post(
         "/api/v1/settings/providers/brave/credentials",
         json={"credentials": {"BRAVE_SEARCH_API_KEY": "top-secret"}},
     )
@@ -34,7 +42,7 @@ def test_provider_credentials_are_allowlisted_and_not_returned(monkeypatch, tmp_
 
 def test_provider_credentials_reject_unknown_names(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(providers, "secret_store", LocalEnvSecretStore(tmp_path / ".env.local"))
-    response = TestClient(app).post(
+    response = authenticated_client().post(
         "/api/v1/settings/providers/brave/credentials",
         json={"credentials": {"UNSAFE_KEY": "top-secret"}},
     )

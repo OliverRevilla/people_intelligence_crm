@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from people_crm.config import settings
 from people_crm.domain.ingestion import EvidenceCandidate, content_sha256, validate_evidence
@@ -95,6 +95,81 @@ class Store:
                                          resource_id=entity.id, reason="manual entity creation"))
         return entity
 
+    def get_or_create_entity(self, entity_type: str, name: str) -> tuple[Entity, bool]:
+        """Return an entity keyed by its case-insensitive canonical name.
+
+        This is intentionally an application-level upsert because the existing
+        database schema predates a unique canonical-name constraint. The type
+        is checked on an existing record to prevent a seed or import from
+        silently reusing a name for a different kind of entity.
+        """
+        requested_type = EntityType(entity_type)
+        canonical_name = name.strip()
+        if not canonical_name:
+            raise ValueError("canonical_name must not be empty")
+        with self.sessions.begin() as session:
+            record = session.scalar(
+                select(EntityRecord).where(func.lower(EntityRecord.canonical_name) == canonical_name.lower())
+            )
+            if record is not None:
+                if record.entity_type != requested_type.value:
+                    raise ValueError(
+                        f"canonical_name already exists with entity_type={record.entity_type}"
+                    )
+                return Entity(record.canonical_name, EntityType(record.entity_type), record.id), False
+
+            entity = Entity(canonical_name, requested_type, uuid4())
+            session.add(EntityRecord(id=entity.id, entity_type=entity.entity_type.value,
+                                     canonical_name=entity.canonical_name))
+            session.add(AuditEventRecord(id=uuid4(), action="entity.created", resource_type="entity",
+                                         resource_id=entity.id, reason="idempotent seed or import"))
+            return entity, True
+
+    def add_assertion_if_missing(self, data: dict) -> tuple[dict, bool]:
+        """Create a relationship once, keyed by subject/object/type."""
+        with self.sessions.begin() as session:
+            subject = session.get(EntityRecord, data["subject_id"])
+            object_ = session.get(EntityRecord, data["object_id"])
+            if subject is None or object_ is None:
+                raise KeyError("entity not found")
+            existing = session.scalar(
+                select(AssertionRecord).where(
+                    AssertionRecord.subject_id == data["subject_id"],
+                    AssertionRecord.object_id == data["object_id"],
+                    AssertionRecord.relation_type == data["relation_type"],
+                )
+            )
+            if existing is not None:
+                return {
+                    "id": existing.id,
+                    "subject_id": existing.subject_id,
+                    "object_id": existing.object_id,
+                    "relation_type": existing.relation_type,
+                    "status": existing.status,
+                }, False
+
+            assertion = RelationshipAssertion(
+                data["subject_id"], data["object_id"], data["relation_type"], AssertionOrigin.DOCUMENTARY,
+                confidence=data.get("confidence"),
+            )
+            session.add(AssertionRecord(
+                id=assertion.id, subject_id=assertion.subject_id, object_id=assertion.object_id,
+                relation_type=assertion.relation_type, origin=assertion.origin.value,
+                status=assertion.status.value, confidence=assertion.confidence,
+            ))
+            session.add(AuditEventRecord(id=uuid4(), action="assertion.proposed", resource_type="assertion",
+                                         resource_id=assertion.id, reason="idempotent synthetic seed"))
+            session.add(OutboxEventRecord(id=uuid4(), event_type="assertion.proposed.v1",
+                                          aggregate_id=assertion.id,
+                                          payload={"assertion_id": str(assertion.id), "status": "proposed"}))
+            return {
+                "id": assertion.id,
+                "subject_id": assertion.subject_id,
+                "object_id": assertion.object_id,
+                "relation_type": assertion.relation_type,
+                "status": assertion.status.value,
+            }, True
+
     def list_entities(self) -> list[dict]:
         with self.sessions() as session:
             return [_entity_dict(record) for record in session.scalars(select(EntityRecord)).all()]
@@ -125,6 +200,7 @@ class Store:
         with self.sessions() as session:
             return [{"id": r.id, "subject_id": r.subject_id, "object_id": r.object_id,
                      "relation_type": r.relation_type, "origin": r.origin, "status": r.status,
+                     "confidence": r.confidence,
                      "valid_from": r.valid_from, "valid_to": r.valid_to, "recorded_at": r.recorded_at}
                     for r in session.scalars(select(AssertionRecord)).all()]
 

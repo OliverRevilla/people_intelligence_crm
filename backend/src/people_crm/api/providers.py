@@ -3,10 +3,11 @@ from __future__ import annotations
 import os
 from dataclasses import asdict, dataclass
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from people_crm.api.schemas import ProviderCredentialsUpdate
 from people_crm.config import settings
+from people_crm.identity_access.auth import get_current_actor, require_csrf
 from people_crm.infrastructure.provider_secrets import LocalEnvSecretStore, ProviderSecretStore
 from people_crm.services.provider_verification import VerificationResult, verify_provider
 
@@ -89,7 +90,7 @@ def _provider_status(provider: ProviderDefinition) -> dict:
     )
 
 
-@router.get("/providers")
+@router.get("/providers", dependencies=[Depends(get_current_actor)])
 def list_provider_status() -> dict:
     return {
         "providers": [_provider_status(provider) for provider in PROVIDERS],
@@ -98,7 +99,7 @@ def list_provider_status() -> dict:
     }
 
 
-@router.post("/providers/{provider_key}/credentials", status_code=status.HTTP_200_OK)
+@router.post("/providers/{provider_key}/credentials", status_code=status.HTTP_200_OK, dependencies=[Depends(require_csrf)])
 def save_provider_credentials(provider_key: str, payload: ProviderCredentialsUpdate) -> dict:
     provider = _definition_or_404(provider_key)
     if settings.app_env != "development":
@@ -128,7 +129,7 @@ def save_provider_credentials(provider_key: str, payload: ProviderCredentialsUpd
     }
 
 
-@router.post("/providers/{provider_key}/verify")
+@router.post("/providers/{provider_key}/verify", dependencies=[Depends(require_csrf)])
 async def verify_provider_connection(provider_key: str) -> dict:
     provider = _definition_or_404(provider_key)
     missing = [name for name in provider.required_credentials if not secret_store.get(name)]
