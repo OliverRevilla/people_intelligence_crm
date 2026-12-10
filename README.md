@@ -16,10 +16,10 @@ Actualmente el repositorio contiene un backend FastAPI con PostgreSQL/SQLAlchemy
 
 | Dominio | Pestaña | Propósito | Estado actual |
 |---|---|---|---|
-| Social Intelligence | Dashboard | KPIs de personas, organizaciones, relaciones, cobertura y actividad local. | Implementado con datos locales |
-| Social Intelligence | Discovery | Buscar personas, filtrar y explorar resultados de la base local; conserva el buscador existente. | Implementado |
+| Social Intelligence | Panel | KPIs de personas, organizaciones, relaciones, cobertura y actividad local. | Implementado con datos locales |
+| Social Intelligence | Busqueda | Buscar personas, filtrar y explorar resultados de la base local; conserva el buscador existente. | Implementado |
 | Social Intelligence | People | Directorio de personas con búsqueda y vistas de tarjetas/tabla. | Implementado |
-| Social Intelligence | Organizations | Directorio visual de empresas e instituciones indexadas. | Implementado |
+| Social Intelligence | Organizaciones | Directorio visual de empresas e instituciones indexadas. | Implementado |
 | Social Intelligence | Knowledge Graph | Explorar nodos, relaciones, zoom, selección y ficha relacionada. | Implementado en la consola principal |
 | Social Intelligence | Geography | Preparado para cobertura geográfica agregada y filtros territoriales. | Coming soon |
 | Social Intelligence | Projects | Preparado para proyectos, participantes, timeline y evidencias. | Coming soon |
@@ -142,6 +142,62 @@ La funcionalidad visual se mantiene en modo seguro. No se implementan identifica
 
 1. Completar responsive, accesibilidad y pruebas visuales.
 2. Conectar People y la ficha con actualización explícita desde fuentes autorizadas.
-3. Conectar Dashboard y Data Operations a contratos reales.
+3. Conectar Panel y Data Operations a contratos reales.
 4. Añadir importación CSV/XLSX/JSON con vista previa y deduplicación.
 5. Empaquetar el frontend con Capacitor para Android Studio.
+
+## Fuentes de relaciones e implementación
+
+Las relaciones del grafo deben construirse a partir de fuentes con evidencia y no solo por coincidencias de nombres. Cada conector debe producir registros crudos, normalizarlos, resolver identidad y generar afirmaciones revisables.
+
+| Fuente | Relaciones posibles | Implementación técnica | Pendiente del desarrollador | Configuración desde el frontend |
+|---|---|---|---|---|
+| Registros civiles autorizados | Padres, hijos, cónyuge | REST/SOAP, OAuth2 o mTLS, consulta bajo demanda | Validar convenio, contrato y campos permitidos | Activar fuente y categoría `relaciones familiares`; guardar credenciales en Fuentes y conexiones |
+| RENIEC | Identidad y vínculos civiles | Cliente API/SOAP autorizado; sin scraping | Integrar cliente institucional y auditoría reforzada | Habilitar fuente solo para investigadores autorizados |
+| SUNAT | Representantes, empresas y socios | API o datasets oficiales, HTTPX, Polars y jobs programados | Crear conector, versionado de datasets y deduplicación RUC | Activar fuente y categoría `vínculos empresariales` |
+| SUNARP | Titulares, copropietarios y representantes | API/servicio autorizado y almacenamiento de documentos | Definir adaptador, límites y evidencia documental | Permitir o bloquear la fuente antes de investigar |
+| Registros societarios | Accionistas, directores y apoderados | API, CSV o PDF; Pydantic y extracción documental | Normalizar cargos, empresas y fechas | Activar categoría empresarial |
+| LinkedIn | Colegas, empleadores y proyectos | API oficial OAuth2 o importación autorizada | Solicitar aplicación, scopes y política de sincronización | Conectar cuenta y activar fuente profesional |
+| Directorios corporativos | Equipos, cargos y responsables | API o crawler autorizado | Construir adaptadores por proveedor y respetar robots/TOS | Seleccionar proveedor y categoría laboral |
+| OpenAlex / ORCID | Coautores e instituciones | REST API, OAuth2 cuando aplique y caché | Implementar paginación, rate limits y resolución de autores | Activar categoría académica |
+| Repositorios académicos | Coautores y afiliaciones | OAI-PMH, REST, XML/JSON | Crear conectores y parser de afiliaciones | Habilitar fuente académica |
+| Noticias y medios | Personas mencionadas juntas, socios o voceros | RSS/API, HTML autorizado y extracción NLP estructurada | Crear pipeline de menciones, citas y evidencia | Activar `medios y OSINT`; seleccionar fuentes permitidas |
+| El Peruano y boletines oficiales | Nombramientos, representantes y procesos | RSS, PDF, PyMuPDF/Docling y OCR si procede | Indexar documentos, páginas y fechas | Permitir fuente oficial y revisión obligatoria |
+| SEACE/OECE | Consorcios, proveedores y participantes | API/datasets, Polars y PyArrow | Implementar ingesta batch y normalización de empresas | Activar categoría contrataciones públicas |
+| Redes sociales públicas | Menciones, etiquetas y colaboraciones | API oficial OAuth2; webhooks si el proveedor los ofrece | Gestionar scopes, límites, términos y revisión de falsos positivos | Activar por red individual, nunca todas por defecto |
+| YouTube y podcasts | Invitados, participantes y colaboradores | YouTube Data API, RSS y transcripción autorizada | Implementar extracción de participantes y timestamps | Activar fuente multimedia pública |
+| Fotografías públicas | Participación en eventos o grupos | API de la fuente, metadatos EXIF y revisión humana | No activar reconocimiento facial automático | Solo permitir metadatos/contexto público |
+| Eventos públicos | Panelistas, organizadores y asistentes | API, RSS, ICS/CSV o scraping autorizado | Normalizar eventos, roles y fechas | Activar categoría eventos |
+| Universidades y colegios profesionales | Docentes, alumnos, colegas y afiliaciones | APIs, OAI-PMH y directorios autorizados | Crear adaptadores institucionales | Activar fuentes académicas/profesionales |
+| Google Contacts | Contactos personales y laborales | Google People API y OAuth2 | Implementar scopes, sincronización incremental y revocación | Conectar cuenta y activar sincronización |
+| Contactos Android | Relaciones declaradas en agenda | Aplicación Android, Contacts Provider y permisos del sistema | Crear módulo Android, consentimiento y sincronización segura | Activar desde perfil del investigador |
+| Correo y calendario corporativo | Reuniones, equipos y frecuencia de contacto | Microsoft Graph o Google Workspace API, OAuth2 y webhooks | Definir retención, minimización y reglas de privacidad | Activar con permisos específicos y categorías limitadas |
+
+### Configuración de fuentes en el frontend
+
+El flujo esperado para el investigador es:
+
+1. Abrir **Configuración → Fuentes y conexiones**.
+2. Configurar las credenciales de la fuente, si son necesarias.
+3. Ejecutar **Verificar conexión**.
+4. Abrir **Perímetro de investigación**.
+5. Activar o bloquear cada fuente mediante los botones de permiso.
+6. Activar las categorías de datos permitidas: familiares, laborales, académicas, empresariales, geográficas, medios u OSINT.
+7. Iniciar una búsqueda desde **Descubrimiento**.
+8. Seleccionar únicamente las fuentes habilitadas para esa investigación.
+9. Revisar resultados, errores y evidencia antes de incorporarlos a la ficha o al grafo.
+
+La interfaz no debe mostrar fuentes no configuradas ni permitir consultar una fuente bloqueada. El backend debe repetir siempre esta validación, porque la configuración del navegador no constituye un control de seguridad suficiente.
+
+### Pendientes transversales del desarrollador
+
+- Definir la interfaz común `SourceConnector` para todos los proveedores.
+- Implementar captura cruda inmutable y almacenamiento de evidencia.
+- Añadir validación Pydantic y normalización por fuente.
+- Implementar resolución de identidad con reglas, RapidFuzz y revisión humana.
+- Registrar procedencia, fecha, URL, identificador externo y versión de fuente.
+- Crear jobs batch, reintentos, rate limits e idempotencia.
+- Implementar webhooks únicamente para proveedores que soporten eventos de cambio.
+- Exponer estado de conectores, errores y progreso en el frontend.
+- Añadir pruebas unitarias por conector y pruebas de contrato de API.
+- Mantener relaciones familiares y sociales protegidas, con evidencia más estricta que las relaciones profesionales.

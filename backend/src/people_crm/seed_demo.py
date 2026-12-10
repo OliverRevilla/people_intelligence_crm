@@ -8,7 +8,7 @@ PEOPLE = (
     "bot-alma", "bot-bruno", "bot-cora", "bot-dario", "bot-elena", "bot-felix",
     "bot-gala", "bot-hugo", "bot-ines", "bot-julia", "bot-kevin", "bot-lucia",
 )
-ORGANIZATIONS = ("bot-org-nova", "bot-org-orbit", "bot-org-pulse", "bot-org-lumen")
+Organizaciones = ("bot-org-nova", "bot-org-orbit", "bot-org-pulse", "bot-org-lumen")
 PROJECTS = ("bot-project-atlas", "bot-project-signal", "bot-project-bridge", "bot-project-aurora")
 TOPICS = ("bot-topic-ai", "bot-topic-privacy", "bot-topic-graph", "bot-topic-climate", "bot-topic-health")
 
@@ -143,7 +143,7 @@ def seed_demo(store: Store) -> dict[str, int]:
     for name in PEOPLE:
         entities[name], created = store.get_or_create_entity("Person", name)
         created_entities += int(created)
-    for name in ORGANIZATIONS:
+    for name in Organizaciones:
         entities[name], created = store.get_or_create_entity("Organization", name)
         created_entities += int(created)
     for name in PROJECTS:
@@ -183,7 +183,7 @@ def seed_demo(store: Store) -> dict[str, int]:
     return {
         "entities_created": created_entities,
         "assertions_created": created_assertions,
-        "entities_total": len(PEOPLE) + len(ORGANIZATIONS) + len(PROJECTS) + len(TOPICS),
+        "entities_total": len(PEOPLE) + len(Organizaciones) + len(PROJECTS) + len(TOPICS),
         "assertions_total": len(RELATIONS),
         "profiles_seeded": profiles_seeded,
     }

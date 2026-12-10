@@ -1,4 +1,4 @@
-"""Local person discovery and reviewable saved searches."""
+"""Local person Busqueda and reviewable saved searches."""
 import json
 from datetime import UTC, datetime
 from uuid import UUID, uuid4

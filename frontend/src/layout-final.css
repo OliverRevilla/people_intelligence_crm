@@ -1,7 +1,7 @@
-.dashboard-grid{display:grid!important;grid-template-columns:minmax(0,1.35fr) minmax(520px,1fr)!important;grid-template-rows:minmax(682px,auto) auto!important;grid-template-areas:"detail graph" "analytics people"!important;align-items:stretch!important}
-.dashboard-grid>.detail-panel{grid-area:detail!important;grid-row:1!important;height:100%!important;min-height:682px!important;align-self:stretch!important}
-.dashboard-grid>.graph-panel{grid-area:graph!important;grid-row:1!important;height:100%!important;min-height:682px!important;align-self:stretch!important}
-.dashboard-grid>.graph-panel .graph-area{height:600px!important;min-height:600px!important}
-.dashboard-grid>.analytics-panel{grid-area:analytics!important;grid-row:2!important}.dashboard-grid>.people-panel{grid-area:people!important;grid-row:2!important}
-.dashboard-grid>.detail-panel .profile-panel-content{height:calc(100% - 48px)!important;max-height:none!important;overflow-y:auto!important}
-@media(max-width:900px){.dashboard-grid{grid-template-columns:1fr!important;grid-template-rows:auto!important;grid-template-areas:"detail" "graph" "analytics" "people"!important}.dashboard-grid>.detail-panel,.dashboard-grid>.graph-panel{min-height:0!important;height:auto!important}.dashboard-grid>.detail-panel .profile-panel-content{height:auto!important;max-height:none!important}}
+.Panel-grid{display:grid!important;grid-template-columns:minmax(0,1.35fr) minmax(520px,1fr)!important;grid-template-rows:minmax(682px,auto) auto!important;grid-template-areas:"detail graph" "analytics people"!important;align-items:stretch!important}
+.Panel-grid>.detail-panel{grid-area:detail!important;grid-row:1!important;height:100%!important;min-height:682px!important;align-self:stretch!important}
+.Panel-grid>.graph-panel{grid-area:graph!important;grid-row:1!important;height:100%!important;min-height:682px!important;align-self:stretch!important}
+.Panel-grid>.graph-panel .graph-area{height:600px!important;min-height:600px!important}
+.Panel-grid>.analytics-panel{grid-area:analytics!important;grid-row:2!important}.Panel-grid>.people-panel{grid-area:people!important;grid-row:2!important}
+.Panel-grid>.detail-panel .profile-panel-content{height:calc(100% - 48px)!important;max-height:none!important;overflow-y:auto!important}
+@media(max-width:900px){.Panel-grid{grid-template-columns:1fr!important;grid-template-rows:auto!important;grid-template-areas:"detail" "graph" "analytics" "people"!important}.Panel-grid>.detail-panel,.Panel-grid>.graph-panel{min-height:0!important;height:auto!important}.Panel-grid>.detail-panel .profile-panel-content{height:auto!important;max-height:none!important}}
