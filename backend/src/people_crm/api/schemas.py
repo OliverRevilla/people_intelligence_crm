@@ -12,6 +12,31 @@ class SourceCreate(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     original_url: HttpUrl | None = None
     permission_basis: str = Field(min_length=1, max_length=200)
+    allowed_actions: list[str] = Field(
+        default_factory=lambda: ["capture", "ingest", "review", "publish"], max_length=8
+    )
+    permission_expires_at: datetime | None = None
+
+    @field_validator("allowed_actions")
+    @classmethod
+    def validate_allowed_actions(cls, value: list[str]) -> list[str]:
+        allowed = {"capture", "ingest", "review", "publish"}
+        if not value or any(action not in allowed for action in value) or len(set(value)) != len(value):
+            raise ValueError("allowed_actions must contain unique actions from the source permission catalog")
+        return value
+
+
+class SourcePermissionPatch(BaseModel):
+    allowed_actions: list[str] = Field(max_length=8)
+    permission_expires_at: datetime | None = None
+
+    @field_validator("allowed_actions")
+    @classmethod
+    def validate_allowed_actions(cls, value: list[str]) -> list[str]:
+        allowed = {"capture", "ingest", "review", "publish"}
+        if not value or any(action not in allowed for action in value) or len(set(value)) != len(value):
+            raise ValueError("allowed_actions must contain unique actions from the source permission catalog")
+        return value
 
 
 class SourceVersionCreate(BaseModel):
@@ -101,12 +126,27 @@ class AssertionCreate(BaseModel):
     evidence_ids: list[UUID] = Field(default_factory=list)
     valid_from: date | None = None
     valid_to: date | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    ingestion_run_id: UUID | None = None
 
 
 class ReviewCreate(BaseModel):
     action: str = Field(pattern="^(approve|reject)$")
     reason: str = Field(min_length=1, max_length=1000)
     expected_status: str = "proposed"
+
+
+class IngestionCreate(BaseModel):
+    source_version_id: UUID
+    pipeline_version: str = Field(default="stage3-v1", min_length=1, max_length=80)
+
+
+class IngestionAdvance(BaseModel):
+    expected_stage: str | None = Field(default=None, max_length=80)
+
+
+class IngestionCancel(BaseModel):
+    reason: str = Field(min_length=1, max_length=1000)
 
 
 class ProviderCredentialsUpdate(BaseModel):

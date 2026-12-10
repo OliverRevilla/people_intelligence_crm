@@ -1,0 +1,10 @@
+{
+  "name": "Relational Intelligence",
+  "short_name": "Relational",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#071113",
+  "theme_color": "#071113",
+  "lang": "es",
+  "description": "Local social intelligence knowledge platform"
+}

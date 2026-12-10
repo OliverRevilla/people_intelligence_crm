@@ -4,7 +4,7 @@ export type ProfileField = { value?: unknown; sensitivity?: string; source?: str
 export type PersonProfile = { id: string; canonical_name: string; entity_type: string; created_at?: string; headline?: string | null; bio?: string | null; location?: string | null; organization?: string | null; role?: string | null; tags?: string[] | null; confidence?: number | null; status?: string | null; structured_data?: Record<string, ProfileField>; [key: string]: unknown };
 export type PersonComment = { id?: string; body: string; author_type?: "owner" | "agent" | string; created_at?: string };
 export type PersonRelation = { id: string; relation_type: string; status?: string; origin?: string; confidence?: number | null; created_at?: string; related: PersonProfile };
-type Props = { person: PersonProfile; relations: PersonRelation[]; onSaved: (person: PersonProfile) => void };
+type Props = { person: PersonProfile; relations: PersonRelation[]; onSaved: (person: PersonProfile) => void; onRefresh?: () => Promise<void> };
 
 const csrfToken = () => document.cookie.split("; ").find((cookie) => cookie.startsWith("people_crm_csrf="))?.split("=")[1] ?? "";
 const humanize = (value: string) => value.split("_").join(" ").toUpperCase();
@@ -50,7 +50,7 @@ function StructuredProfile({ person }: { person: PersonProfile }) {
   return <section className="structured-profile"><div className="subsection-heading"><span>FICHA ESTRUCTURADA</span><b>30 CAMPOS</b></div>{profileSections.map((section) => { const filled = section.fields.filter(([key]) => String(person.structured_data?.[key]?.value ?? "").trim()); return <details className="structured-section" key={section.id} open={filled.length > 0}><summary>{section.title}<span className="sensitivity-badge">RESTRINGIDO</span></summary>{filled.length ? <div className="structured-fields">{filled.map(([key, label]) => <div className="structured-field" key={key}><dt>{label}</dt><dd>{String(person.structured_data?.[key]?.value)}</dd><small>{person.structured_data?.[key]?.source ?? "sin fuente"}</small></div>)}</div> : <p className="muted-copy">Sin datos anotados todavía.</p>}</details>; })}</section>;
 }
 
-export function PersonProfilePanel({ person, relations, onSaved }: Props) {
+export function PersonProfilePanel({ person, relations, onSaved, onRefresh }: Props) {
   const [detail, setDetail] = useState<PersonProfile>(person); const [comments, setComments] = useState<PersonComment[]>([]); const [editing, setEditing] = useState(false);
   useEffect(() => { setDetail(person); setComments([]); void (async () => { try { const [profileResponse, commentsResponse] = await Promise.all([fetch(`/api/v1/entities/${person.id}/profile`, { credentials: "include" }), fetch(`/api/v1/entities/${person.id}/comments`, { credentials: "include" })]); if (profileResponse.ok) { const profile = await profileResponse.json(); setDetail((current) => ({ ...current, ...profile })); } if (commentsResponse.ok) setComments(await commentsResponse.json()); } catch { /* keep the entity summary visible */ } })(); }, [person.id]);
   const confidence = Math.round(Math.max(0, Math.min(1, detail.confidence ?? 0)) * 100); const timeline = useMemo(() => [...relations].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")), [relations]); const saveProfile = (updated: PersonProfile) => { setDetail(updated); onSaved(updated); setEditing(false); };

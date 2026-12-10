@@ -1,0 +1,9 @@
+.platform-shell{width:100%;overflow:hidden}
+.platform-sidebar{box-sizing:border-box;min-height:100vh}
+.platform-sidebar nav{display:block;min-height:0;flex:1;overflow-y:auto;margin:0}
+.platform-sidebar nav section{display:block;width:100%;margin:0 0 18px}
+.platform-sidebar nav button{display:flex!important;width:100%;margin:0;border:0!important;border-bottom:0!important;padding:8px 7px!important;line-height:1.2;white-space:nowrap}
+.platform-main{box-sizing:border-box;max-width:calc(100vw - 238px);min-height:100vh;overflow:auto}
+.platform-main>.search-hero,.platform-main>.dashboard-grid,.platform-main>.external-search{max-width:100%;box-sizing:border-box}
+.platform-main input,.platform-main textarea,.platform-main select,.platform-main button{box-sizing:border-box;max-width:100%}
+@media(max-width:860px){.platform-main{max-width:calc(100vw - 64px)}}
