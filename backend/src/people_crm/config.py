@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     neo4j_password: str = "people_crm_dev"
     redis_url: str = "redis://localhost:6379/0"
     api_port: int = 8000
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://localhost,http://localhost"
     brave_search_api_key: str | None = None
     x_api_bearer_token: str | None = None
     reddit_client_id: str | None = None

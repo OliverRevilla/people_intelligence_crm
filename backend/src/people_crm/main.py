@@ -17,7 +17,7 @@ app.add_middleware(
     allow_origins=cors_origin_list(),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["Content-Type", "Idempotency-Key", "X-CSRF-Token"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-CSRF-Token"],
 )
 app.include_router(auth_router)
 app.include_router(exploration_router)

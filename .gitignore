@@ -224,3 +224,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local toolchains, caches and generated frontend/mobile output
+.gradle-user-home/
+.android-user-home/
+.uv-cache/
+.uv-python/
+frontend/node_modules/
+frontend/dist/
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/.idea/
+frontend/android/local.properties
+.idea/
+frontend/tsconfig.tsbuildinfo
+frontend/src/vite-env.d.ts

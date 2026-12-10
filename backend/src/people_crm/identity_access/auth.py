@@ -101,6 +101,8 @@ class AuthService:
 
     def csrf_valid(self, request: Request, session: Session) -> bool:
         header = request.headers.get(CSRF_HEADER)
+        if request.headers.get("Authorization", "").startswith("Bearer "):
+            return bool(header and compare_digest(header, session.csrf_token))
         cookie = request.cookies.get(CSRF_COOKIE)
         return bool(header and cookie and compare_digest(header, cookie) and compare_digest(header, session.csrf_token))
 
@@ -109,7 +111,9 @@ auth_service = AuthService()
 
 
 def get_current_actor(request: Request) -> Actor:
-    session = auth_service.get_session(request.cookies.get(SESSION_COOKIE))
+    authorization = request.headers.get("Authorization", "")
+    token = authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else request.cookies.get(SESSION_COOKIE)
+    session = auth_service.get_session(token)
     if session is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Authentication required", headers={"WWW-Authenticate": "Session"})
     request.state.auth_session = session

@@ -41,7 +41,7 @@ def login(payload: LoginRequest, request: Request, response: Response) -> dict:
     actor = auth_service.verify_credentials(payload.username, payload.password, client_key)
     token, session = auth_service.create_session(actor)
     _set_session_cookies(response, token, session.csrf_token)
-    return {"actor": _actor_response(actor), "csrf_token": session.csrf_token}
+    return {"actor": _actor_response(actor), "csrf_token": session.csrf_token, "session_token": token}
 
 
 @router.get("/session")
@@ -52,7 +52,9 @@ def session(request: Request, actor: Actor = current_actor_dependency) -> dict:
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(request: Request, response: Response, actor: Actor = csrf_dependency) -> Response:
     del actor
-    auth_service.revoke(request.cookies.get(SESSION_COOKIE))
+    authorization = request.headers.get("Authorization", "")
+    token = authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else request.cookies.get(SESSION_COOKIE)
+    auth_service.revoke(token)
     response.delete_cookie(SESSION_COOKIE, path="/")
     response.delete_cookie(CSRF_COOKIE, path="/")
     response.status_code = status.HTTP_204_NO_CONTENT
